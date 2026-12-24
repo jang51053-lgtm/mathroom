@@ -13,49 +13,89 @@ window.BR = window.BR || {};
 
   var HALL = 0, MAZE = 1, PILLAR = 2, POOL = 3, RED = 4, STAIR = 5;
 
+  /* Zones are a school at night. `kit` names the pieces from
+     assets/models/school_kit.glb that dress each one; `height` MUST match the
+     authored height of that kit's wall piece or ceilings float. The wall/floor/
+     ceil texture specs below stay as the fallback for when the kit fails to
+     load, so the level is always playable. */
   var ZONES = [
-    { key: 'hall', name: '노란 복도', height: 3.7,
-      wall:  { base: '#bd9f59', grain: 0.05, mode: 'stripe' },
-      floor: { base: '#87713f', grain: 0.12, mode: 'carpet' },
-      ceil:  { base: '#ccb072', grain: 0.03, mode: 'panel' },
-      fog: 0x15100a, fogNear: 2.4, fogFar: 19,
-      lightColor: 0xfff0bb, lightIntensity: 1.15, lightStep: 4, flicker: 0.02 },
+    { key: 'hall', name: '중앙 복도', height: 3.6,
+      kit: { wall: 'kit_wall_hall', floor: 'kit_floor_lino', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#d6d4c8', grain: 0.04, mode: 'stripe' },
+      floor: { base: '#7b8077', grain: 0.10, mode: 'tile' },
+      ceil:  { base: '#e0e2dc', grain: 0.03, mode: 'panel' },
+      fog: 0x0d1210, fogNear: 2.4, fogFar: 19,
+      lightColor: 0xeaf4ea, lightIntensity: 1.1, lightStep: 4, flicker: 0.03 },
 
-    { key: 'maze', name: '미로', height: 3.05,
-      wall:  { base: '#a98d4c', grain: 0.07, mode: 'stripe' },
-      floor: { base: '#75643a', grain: 0.14, mode: 'carpet' },
-      ceil:  { base: '#b39a63', grain: 0.04, mode: 'panel' },
-      fog: 0x0f0b05, fogNear: 1.8, fogFar: 12,
-      lightColor: 0xffe7a4, lightIntensity: 0.8, lightStep: 7, flicker: 0.08 },
+    { key: 'maze', name: '교실동', height: 3.6,
+      kit: { wall: 'kit_wall_class', floor: 'kit_floor_lino', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#c7c5b8', grain: 0.06, mode: 'stripe' },
+      floor: { base: '#6e7369', grain: 0.12, mode: 'tile' },
+      ceil:  { base: '#d4d6d0', grain: 0.04, mode: 'panel' },
+      fog: 0x0a0e0c, fogNear: 1.8, fogFar: 12,
+      lightColor: 0xdcebdc, lightIntensity: 0.75, lightStep: 7, flicker: 0.09 },
 
-    { key: 'pillar', name: '기둥 홀', height: 5.4,
-      wall:  { base: '#b0a077', grain: 0.05, mode: 'concrete' },
-      floor: { base: '#7a7053', grain: 0.09, mode: 'concrete' },
-      ceil:  { base: '#bdaa82', grain: 0.03, mode: 'panel' },
-      fog: 0x100f0a, fogNear: 3, fogFar: 24,
-      lightColor: 0xf6eed2, lightIntensity: 0.9, lightStep: 6, flicker: 0.03 },
+    { key: 'pillar', name: '체육관', height: 7.6,
+      kit: { wall: 'kit_wall_gym', floor: 'kit_floor_wood', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#cfc6b0', grain: 0.05, mode: 'concrete' },
+      floor: { base: '#946637', grain: 0.08, mode: 'carpet' },
+      ceil:  { base: '#d8d4c6', grain: 0.03, mode: 'panel' },
+      fog: 0x0c1010, fogNear: 3, fogFar: 24,
+      lightColor: 0xf2f6ea, lightIntensity: 0.9, lightStep: 6, flicker: 0.03 },
 
-    { key: 'pool', name: '풀룸', height: 5.9,
-      wall:  { base: '#dde6e1', grain: 0.02, mode: 'tile' },
-      floor: { base: '#c9d4cf', grain: 0.03, mode: 'tile' },
-      ceil:  { base: '#e6ede8', grain: 0.02, mode: 'tile' },
-      fog: 0x08160f, fogNear: 3.2, fogFar: 26,
-      lightColor: 0xd6fff0, lightIntensity: 1.2, lightStep: 5, flicker: 0.01 },
+    { key: 'pool', name: '수영장', height: 5.6,
+      kit: { wall: 'kit_wall_cafe', floor: 'kit_floor_tile', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#cad2cd', grain: 0.02, mode: 'tile' },
+      floor: { base: '#b6c2bd', grain: 0.03, mode: 'tile' },
+      ceil:  { base: '#dde4df', grain: 0.02, mode: 'tile' },
+      fog: 0x08161a, fogNear: 3.2, fogFar: 26,
+      lightColor: 0xbfe8ff, lightIntensity: 1.15, lightStep: 5, flicker: 0.02 },
 
-    { key: 'red', name: '레드존', height: 3.3,
-      wall:  { base: '#732220', grain: 0.08, mode: 'stripe' },
-      floor: { base: '#451412', grain: 0.12, mode: 'carpet' },
-      ceil:  { base: '#5c1a18', grain: 0.05, mode: 'panel' },
-      fog: 0x160303, fogNear: 1.6, fogFar: 11,
-      lightColor: 0xff4f3c, lightIntensity: 1.3, lightStep: 5, flicker: 0.07 },
+    { key: 'red', name: '보일러실', height: 3.2,
+      kit: { wall: 'kit_wall_boiler', floor: 'kit_floor_concrete', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#5f5d58', grain: 0.09, mode: 'concrete' },
+      floor: { base: '#3d3b36', grain: 0.12, mode: 'concrete' },
+      ceil:  { base: '#4a4843', grain: 0.05, mode: 'panel' },
+      fog: 0x160604, fogNear: 1.6, fogFar: 11,
+      lightColor: 0xff5a3c, lightIntensity: 1.25, lightStep: 5, flicker: 0.10 },
 
-    { key: 'stair', name: '계단 홀', height: 7.8,
-      wall:  { base: '#9a9886', grain: 0.05, mode: 'concrete' },
-      floor: { base: '#6c695a', grain: 0.08, mode: 'concrete' },
-      ceil:  { base: '#a8a690', grain: 0.03, mode: 'panel' },
-      fog: 0x0c0d0b, fogNear: 3, fogFar: 25,
-      lightColor: 0xeef2dc, lightIntensity: 1.05, lightStep: 5, flicker: 0.04 }
+    { key: 'stair', name: '계단실', height: 7.6,
+      kit: { wall: 'kit_wall_stair', floor: 'kit_floor_concrete', ceil: 'kit_ceil_panel' },
+      wall:  { base: '#9a9e98', grain: 0.05, mode: 'concrete' },
+      floor: { base: '#5f6360', grain: 0.08, mode: 'concrete' },
+      ceil:  { base: '#a8aca6', grain: 0.03, mode: 'panel' },
+      fog: 0x0b0d0e, fogNear: 3, fogFar: 25,
+      lightColor: 0xe6f0ea, lightIntensity: 1.0, lightStep: 5, flicker: 0.05 }
   ];
+
+  /* ---- Blender kit -------------------------------------------------------
+     school_kit.glb holds one node per modular piece, each authored around its
+     own origin at tile centre with y=0 on the floor. A piece with several
+     materials arrives as several meshes, so each piece is stored as a list of
+     primitives and instanced one InstancedMesh per primitive - all sharing the
+     same per-tile matrices. */
+  BR.KIT = null;
+
+  BR.loadKit = function (url, done) {
+    if (!window.THREE || !THREE.GLTFLoader) { done(false, 'no GLTFLoader'); return; }
+    new THREE.GLTFLoader().load(url, function (gltf) {
+      var kit = {};
+      gltf.scene.traverse(function (o) {
+        if (!o.isMesh) return;
+        var owner = null, node = o;
+        while (node && !owner) {
+          if (node.name && node.name.indexOf('kit_') === 0) {
+            owner = node.name.replace(/[._]\d+$/, '');
+          }
+          node = node.parent;
+        }
+        if (!owner) return;
+        (kit[owner] = kit[owner] || []).push({ geometry: o.geometry, material: o.material });
+      });
+      BR.KIT = Object.keys(kit).length ? kit : null;
+      done(!!BR.KIT, Object.keys(kit));
+    }, undefined, function (err) { done(false, err); });
+  };
 
   BR.TILE = TILE;
   BR.GW = GW;
@@ -766,30 +806,61 @@ window.BR = window.BR || {};
       return mesh;
     }
 
+    // A kit piece can carry several materials, which arrive as separate
+    // primitives; every primitive gets the same per-tile matrices.
+    function addInstancedKit(pieceName, tiles, place) {
+      var prims = BR.KIT && BR.KIT[pieceName];
+      if (!prims || !tiles.length) return false;
+      for (var p = 0; p < prims.length; p++) {
+        addInstanced(prims[p].geometry, prims[p].material, tiles, place);
+      }
+      return true;
+    }
+
     for (zi = 0; zi < ZONES.length; zi++) {
       var spec = ZONES[zi];
       var wallMat = new THREE.MeshStandardMaterial({ map: buildTexture(spec.wall), roughness: 0.95 });
       var floorMat = new THREE.MeshStandardMaterial({ map: buildTexture(spec.floor), roughness: 1 });
       var ceilMat = new THREE.MeshStandardMaterial({ map: buildTexture(spec.ceil), roughness: 1 });
       var wallGeo = new THREE.BoxGeometry(TILE, spec.height, TILE);
+      var kit = spec.kit || {};
 
-      addInstanced(wallGeo, wallMat, wallTiles[zi], function (d, c) {
-        d.position.set(c.x, this.h / 2, c.z);
-        d.rotation.set(0, 0, 0);
-        d.scale.set(1, 1, 1);
-      }.bind({ h: spec.height }));
-
-      addInstanced(floorGeo, floorMat, floorTiles[zi], function (d, c) {
+      // Kit walls are authored standing on the floor; the fallback box is centred.
+      if (!addInstancedKit(kit.wall, wallTiles[zi], function (d, c) {
         d.position.set(c.x, 0, c.z);
         d.rotation.set(0, 0, 0);
         d.scale.set(1, 1, 1);
-      });
+      })) {
+        addInstanced(wallGeo, wallMat, wallTiles[zi], function (d, c) {
+          d.position.set(c.x, this.h / 2, c.z);
+          d.rotation.set(0, 0, 0);
+          d.scale.set(1, 1, 1);
+        }.bind({ h: spec.height }));
+      }
 
-      addInstanced(ceilGeo, ceilMat, ceilTiles[zi], function (d, c) {
+      if (!addInstancedKit(kit.floor, floorTiles[zi], function (d, c) {
+        d.position.set(c.x, 0, c.z);
+        d.rotation.set(0, 0, 0);
+        d.scale.set(1, 1, 1);
+      })) {
+        addInstanced(floorGeo, floorMat, floorTiles[zi], function (d, c) {
+          d.position.set(c.x, 0, c.z);
+          d.rotation.set(0, 0, 0);
+          d.scale.set(1, 1, 1);
+        });
+      }
+
+      if (!addInstancedKit(kit.ceil, ceilTiles[zi], function (d, c) {
         d.position.set(c.x, this.h, c.z);
         d.rotation.set(0, 0, 0);
         d.scale.set(1, 1, 1);
-      }.bind({ h: spec.height }));
+      }.bind({ h: spec.height }))) {
+        addInstanced(ceilGeo, ceilMat, ceilTiles[zi], function (d, c) {
+          d.position.set(c.x, this.h, c.z);
+          d.rotation.set(0, 0, 0);
+          d.scale.set(1, 1, 1);
+        }.bind({ h: spec.height }));
+      }
 
       // Raised platforms: a solid block per tile with the floor laid on top.
       if (raisedTiles[zi].length) {
@@ -807,6 +878,84 @@ window.BR = window.BR || {};
         });
       }
     }
+
+    /* School dressing. Wall-mounted kit pieces are authored extending along
+       Blender +Y, which glTF's Y-up conversion turns into local -Z, so a piece
+       is faced by rotating its local +Z to point at the wall it backs onto. */
+    (function dressRooms() {
+      if (!BR.KIT) return;
+      var lockers = [], desks = [], boards = [], pipes = [];
+
+      function wallDir(tx, tz) {
+        for (var k = 0; k < 4; k++) {
+          if (BR.isSolid(level, tx + DX[k], tz + DZ[k])) return k;
+        }
+        return -1;
+      }
+
+      for (var tz = 0; tz < GH; tz++) {
+        for (var tx = 0; tx < GW; tx++) {
+          var ti = tz * GW + tx;
+          if (!level.floor[ti] || level.crate[ti]) continue;
+          if (level.stair[ti] >= 0 || level.height[ti] > 0) continue;
+          var zone = level.zone[ti];
+          var k = wallDir(tx, tz);
+          var c = BR.tileCenter(tx, tz);
+
+          if (zone === HALL && k >= 0 && (tx * 7 + tz * 3) % 4 === 0) {
+            lockers.push({ x: c.x, z: c.z, k: k });
+          } else if (zone === MAZE) {
+            // classrooms: a board on the wall, desks loose in the middle
+            if (k >= 0 && (tx * 5 + tz * 11) % 9 === 0) boards.push({ x: c.x, z: c.z, k: k });
+            else if (k < 0 && (tx + tz) % 2 === 0) desks.push({ x: c.x, z: c.z, r: ((tx * 3 + tz) % 4) * Math.PI / 2 });
+          } else if (zone === RED && k >= 0 && (tx * 3 + tz * 7) % 5 === 0) {
+            pipes.push({ x: c.x, z: c.z, k: k });
+          }
+        }
+      }
+
+      function placeAgainstWall(piece, list, inset, lift) {
+        var prims = BR.KIT[piece];
+        if (!prims || !list.length) return;
+        for (var p = 0; p < prims.length; p++) {
+          var mesh = new THREE.InstancedMesh(prims[p].geometry, prims[p].material, list.length);
+          for (var n = 0; n < list.length; n++) {
+            var it = list[n];
+            dummy.position.set(it.x + DX[it.k] * inset, lift || 0, it.z + DZ[it.k] * inset);
+            dummy.rotation.set(0, Math.atan2(DX[it.k], DZ[it.k]), 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(n, dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.frustumCulled = false;
+          group.add(mesh);
+        }
+      }
+
+      function placeLoose(piece, list) {
+        var prims = BR.KIT[piece];
+        if (!prims || !list.length) return;
+        for (var p = 0; p < prims.length; p++) {
+          var mesh = new THREE.InstancedMesh(prims[p].geometry, prims[p].material, list.length);
+          for (var n = 0; n < list.length; n++) {
+            dummy.position.set(list[n].x, 0, list[n].z);
+            dummy.rotation.set(0, list[n].r, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(n, dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.frustumCulled = false;
+          group.add(mesh);
+        }
+      }
+
+      placeAgainstWall('kit_locker', lockers, TILE / 2 - 0.05, 0);
+      placeAgainstWall('kit_board', boards, TILE / 2 - 0.06, 0.95);
+      placeAgainstWall('kit_pipe', pipes, TILE / 2 - 0.05, 0);
+      placeLoose('kit_desk', desks);
+    })();
 
     // Stairs: six real steps with bright nosings so they read from afar.
     var STEPS = 6;

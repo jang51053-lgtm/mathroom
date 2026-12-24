@@ -188,7 +188,9 @@
   }
   window.addEventListener('resize', resize);
 
-  scene.add(new THREE.AmbientLight(0xfff0cc, 0.13));
+  // Cool, slightly stronger ambient: the school's painted walls need enough
+  // bounce to read as colour rather than black, without killing the dark.
+  scene.add(new THREE.AmbientLight(0xcfe0dc, 0.21));
 
   // A small pool of real lights follows the player between ceiling fixtures,
   // so the level can have hundreds of lamps without hundreds of lights.
@@ -207,8 +209,10 @@
 
   // Flashlight: a spotlight riding on the camera, aimed where you look.
   scene.add(camera);
-  var FLASH_INTENSITY = 2.4;
-  var flashlight = new THREE.SpotLight(0xfff1d2, FLASH_INTENSITY, 26, 0.42, 0.45, 1.3);
+  // Softer, wider cone: the old tight beam blew out a white hotspot and left
+  // the painted school surfaces unreadable in rooms.
+  var FLASH_INTENSITY = 1.7;
+  var flashlight = new THREE.SpotLight(0xfff1d2, FLASH_INTENSITY, 26, 0.56, 0.85, 1.1);
   flashlight.position.set(0.18, -0.16, 0.05);
   camera.add(flashlight);
   camera.add(flashlight.target);
@@ -294,7 +298,21 @@
   teacher.add(BR.createTeacherPlaceholder());
   scene.add(teacher);
   var teacherAnim = {};
-  tryAttachModel(teacher, ASSET_PATHS.baldi, ASSET_TUNING.baldi, teacherAnim);
+
+  // Blender characters replace the placeholders once school_chars.glb lands.
+  // They are part hierarchies, not skinned clips, so the walk is driven by
+  // BR.stepRig each frame instead of an AnimationMixer.
+  var playerRig = null, teacherRig = null;
+
+  function attachCharacter(group, which, tuning) {
+    var rig = BR.makeRig(which);
+    if (!rig) return null;
+    while (group.children.length) group.remove(group.children[0]);
+    rig.root.rotation.y = tuning && tuning.rotationY ? tuning.rotationY : 0;
+    if (tuning && tuning.scale) rig.root.scale.setScalar(tuning.scale);
+    group.add(rig.root);
+    return rig;
+  }
 
   var lurker = BR.createLurker();
   lurker.visible = false;
@@ -521,7 +539,7 @@
       wrongCount++;
       teacherPenalty = Math.min(TEACHER_CHASE_CAP - TEACHER_CHASE_BASE, teacherPenalty + TEACHER_CHASE_STEP);
       fear = Math.min(100, fear + 12);
-      showToast('오답… 선생님이 더 빨라졌다. 다른 문제에 다시 도전!');
+      showToast('오답… 숙직이 더 빨라졌다. 다른 문제에 다시 도전!');
     }
     activeBook = null;
   }
@@ -678,11 +696,11 @@
     if (teacherState === 'chase' && dT < HIDE_SPOTTED_DIST &&
         BR.hasLineOfSight(level, teacher.position.x, teacher.position.z, player.position.x, player.position.z)) {
       teacherSpotted = true;
-      showToast('선생님이 숨는 걸 봤다!', 2200);
+      showToast('숙직이 숨는 걸 봤다!', 2200);
     } else if (teacherState === 'chase') {
       teacherState = 'patrol';
       teacherPatrolField = null;
-      showToast('선생님이 당신을 놓쳤다', 2200);
+      showToast('숙직이 당신을 놓쳤다', 2200);
     } else {
       showToast('상자 속에 숨었다 (최대 ' + HIDE_MAX + '초)', 2000);
     }
@@ -1026,13 +1044,13 @@
       if (!hidden && distToPlayer < TEACHER_DETECT &&
           BR.hasLineOfSight(level, teacher.position.x, teacher.position.z, player.position.x, player.position.z)) {
         teacherState = 'chase';
-        showToast('선생님이 당신을 발견했다!');
+        showToast('숙직이 당신을 발견했다!');
         tone(240, 0.3, 'square', 0.1, panFor(teacher.position.x, teacher.position.z));
       }
     } else if (distToPlayer > TEACHER_LOSE) {
       teacherState = 'patrol';
       teacherPatrolField = null;
-      showToast('선생님을 따돌렸다');
+      showToast('숙직을 따돌렸다');
     }
 
     var moved;
@@ -1051,11 +1069,14 @@
     }
 
     teacher.position.y = BR.groundAt(level, teacher.position.x, teacher.position.z);
-    setWalking(teacherAnim, moved > 0.25);
-    if (teacherAnim.mixer) teacherAnim.mixer.update(dt);
+    if (teacherRig) BR.stepRig(teacherRig, moved, dt);
+    else {
+      setWalking(teacherAnim, moved > 0.25);
+      if (teacherAnim.mixer) teacherAnim.mixer.update(dt);
+    }
 
     if (distToPlayer < CATCH_RADIUS && Math.abs(teacher.position.y - player.position.y) < 1) {
-      if (!hidden) endGame('gameover', '선생님에게 붙잡혔다');
+      if (!hidden) endGame('gameover', '숙직에게 붙잡혔다');
       else if (teacherSpotted) endGame('gameover', '숨는 모습을 들켜 붙잡혔다');
     }
   }
@@ -1228,9 +1249,40 @@
     gameState = 'playing';
   }
 
-  document.getElementById('startBtn').addEventListener('click', startRound);
+  var startBtn = document.getElementById('startBtn');
+  startBtn.addEventListener('click', startRound);
   document.getElementById('retryBtn').addEventListener('click', startRound);
   document.getElementById('againBtn').addEventListener('click', startRound);
+
+  // The Blender school kit dresses every surface. It is small, but hold the
+  // start button until it lands so the first level is never built from the
+  // fallback textures.
+  (function loadSchoolAssets() {
+    var label = startBtn.textContent;
+    var pending = 2;
+    startBtn.disabled = true;
+    startBtn.textContent = '학교 불러오는 중…';
+    function settle() {
+      if (--pending > 0) return;
+      startBtn.disabled = false;
+      startBtn.textContent = label;
+    }
+    BR.loadKit('assets/models/school_kit.glb?v=12', function (ok, info) {
+      if (!ok) console.warn('school kit unavailable, using fallback surfaces', info);
+      settle();
+    });
+    BR.loadChars('assets/models/school_chars.glb?v=12', function (ok, info) {
+      if (ok) {
+        // Authored at true scale in Blender, unlike the old asset-pack models
+        // the ASSET_TUNING numbers were fitted to.
+        playerRig = attachCharacter(player, 'student', { scale: 1, rotationY: Math.PI });
+        teacherRig = attachCharacter(teacher, 'duty', { scale: 1, rotationY: Math.PI });
+      } else {
+        console.warn('school characters unavailable, using placeholders', info);
+      }
+      settle();
+    });
+  })();
 
   // =========================================================================
   // PLAYER
@@ -1279,6 +1331,7 @@
     if (speedMag > 0.3) {
       player.rotation.y = lerpAngle(player.rotation.y, Math.atan2(-curVel.x, -curVel.z), 0.26);
     }
+    if (playerRig) BR.stepRig(playerRig, speedMag * (wantsSprint ? 1.5 : 1), dt);
     setWalking(playerAnim, speedMag > 0.3);
     if (playerAnim.mixer) {
       playerAnim.mixer.timeScale = wantsSprint ? 1.6 : 1;
@@ -1401,5 +1454,4 @@
 
   resize();
   animate();
-
 })();

@@ -5,6 +5,76 @@ window.BR = window.BR || {};
 (function (BR) {
   'use strict';
 
+  /* ---- Blender characters ------------------------------------------------
+     school_chars.glb carries two part hierarchies (duty_* and stu_*) rather
+     than skinned animation, so the walk cycle is driven here by swinging the
+     limb nodes. Each limb is authored hanging from its own origin, which puts
+     the pivot at the shoulder or hip. */
+  BR.CHARS = null;
+
+  BR.loadChars = function (url, done) {
+    if (!window.THREE || !THREE.GLTFLoader) { done(false, 'no GLTFLoader'); return; }
+    new THREE.GLTFLoader().load(url, function (gltf) {
+      var found = {};
+      gltf.scene.traverse(function (o) {
+        if (o.name === 'duty_root') found.duty = o;
+        if (o.name === 'stu_root') found.student = o;
+      });
+      BR.CHARS = (found.duty || found.student) ? found : null;
+      done(!!BR.CHARS, Object.keys(found));
+    }, undefined, function (err) { done(false, err); });
+  };
+
+  // Clone one character and wire up the pieces the walk cycle needs.
+  BR.makeRig = function (which) {
+    if (!BR.CHARS || !BR.CHARS[which]) return null;
+    var root = BR.CHARS[which].clone(true);
+    var parts = {};
+    root.traverse(function (o) {
+      var m = /_(body|head|armL|armR|handL|handR|legL|legR)$/.exec(o.name);
+      if (m) parts[m[1]] = o;
+    });
+
+    // Hands are exported as siblings of the arms; hang them off the arm so
+    // they travel with the swing instead of hovering in place.
+    [['handL', 'armL'], ['handR', 'armR']].forEach(function (pair) {
+      var hand = parts[pair[0]], arm = parts[pair[1]];
+      if (!hand || !arm) return;
+      var dy = hand.position.y - arm.position.y;
+      arm.add(hand);
+      hand.position.set(0, dy, 0);
+    });
+
+    return {
+      root: root,
+      parts: parts,
+      phase: 0,
+      bodyY: parts.body ? parts.body.position.y : 0,
+      headY: parts.head ? parts.head.position.y : 0
+    };
+  };
+
+  // speed is metres/second; 0 settles the rig back to a standing pose.
+  BR.stepRig = function (rig, speed, dt) {
+    if (!rig) return;
+    var p = rig.parts;
+    var moving = speed > 0.25;
+    rig.phase += dt * (moving ? 2.2 + speed * 1.1 : 1.4);
+    var amp = moving ? Math.min(0.85, 0.22 + speed * 0.1) : 0.0;
+    var swing = Math.sin(rig.phase) * amp;
+    var idle = Math.sin(rig.phase * 0.5) * 0.02;
+
+    if (p.legL) p.legL.rotation.x = swing;
+    if (p.legR) p.legR.rotation.x = -swing;
+    if (p.armL) p.armL.rotation.x = -swing * 0.65 + idle;
+    if (p.armR) p.armR.rotation.x = swing * 0.65 - idle;
+    if (p.body) p.body.position.y = rig.bodyY + Math.abs(swing) * 0.045;
+    if (p.head) {
+      p.head.position.y = rig.headY + Math.abs(swing) * 0.045;
+      p.head.rotation.z = idle * 1.5;
+    }
+  };
+
   function limbSegment(mat, len, thick) {
     var geo = new THREE.CylinderGeometry(thick, thick * 0.8, len, 5);
     geo.translate(0, -len / 2, 0);
