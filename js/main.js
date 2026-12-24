@@ -330,6 +330,15 @@
 
   var level = null;
   var waterMeshes = [];
+
+  // Lighting is off until the player finds a switch; anything that notices
+  // them trips the breaker and the school goes dark again.
+  var panelGroups = [], roomLit = [], switchesUsed = [];
+  var litColor = null, darkColor = null;
+  var blackoutFlash = 0;
+
+  // The map is a pickup: no minimap until it is in hand.
+  var hasMap = false, mapTaken = false;
   var books = [];
   var exitDoor = null;
   var doorLocked = true;
@@ -400,6 +409,56 @@
   var staticCanvas = document.getElementById('staticCanvas');
   var staticCtx = staticCanvas.getContext('2d');
   var zoneLabel = document.getElementById('zoneLabel');
+  var minimapEl = document.getElementById('minimap');
+  var minimapCtx = minimapEl.getContext('2d');
+
+  /* Only drawn once the map pickup is in hand. It shows the building, the
+     exit and the books still unsolved - never the things hunting you, so
+     finding the map eases navigation without draining the tension. */
+  var minimapDirty = true;
+  function drawMinimap() {
+    if (!hasMap || !level) return;
+    var W = minimapEl.width, H = minimapEl.height;
+    var scale = Math.min(W / (BR.GW * BR.TILE), H / (BR.GH * BR.TILE));
+    var ctx = minimapCtx;
+    ctx.clearRect(0, 0, W, H);
+
+    if (minimapDirty) {
+      // the static layer (floors) only needs redrawing when the level changes
+      minimapDirty = false;
+    }
+    ctx.fillStyle = 'rgba(150,190,175,0.30)';
+    for (var tz = 0; tz < BR.GH; tz++) {
+      for (var tx = 0; tx < BR.GW; tx++) {
+        if (!BR.isFloor(level, tx, tz)) continue;
+        ctx.fillRect(tx * BR.TILE * scale, tz * BR.TILE * scale,
+                     Math.max(1, BR.TILE * scale), Math.max(1, BR.TILE * scale));
+      }
+    }
+
+    books.forEach(function (b) {
+      if (b.solved) return;
+      ctx.fillStyle = '#6fa8ff';
+      ctx.beginPath();
+      ctx.arc(b.mesh.position.x * scale, b.mesh.position.z * scale, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    if (exitDoor) {
+      ctx.fillStyle = doorLocked ? '#d85a4a' : '#7dff9a';
+      ctx.fillRect(exitDoor.position.x * scale - 3, exitDoor.position.z * scale - 3, 6, 6);
+    }
+
+    ctx.save();
+    ctx.translate(player.position.x * scale, player.position.z * scale);
+    ctx.rotate(-orbitYaw);
+    ctx.fillStyle = '#ffe28a';
+    ctx.beginPath();
+    ctx.moveTo(0, -5); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
   var staminaFill = document.getElementById('staminaFill');
   var keyCountEl = document.getElementById('keyCount');
   var timerEl = document.getElementById('timerHud');
@@ -569,6 +628,14 @@
     var built = BR.buildLevelMeshes(level);
     levelGroup = built.group;
     waterMeshes = built.waterMeshes;
+    panelGroups = built.panelGroups || [];
+    litColor = built.litColor;
+    darkColor = built.darkColor;
+    roomLit = level.rooms.map(function () { return false; });
+    switchesUsed = level.switches.map(function () { return false; });
+    hasMap = false;
+    mapTaken = false;
+    minimapEl.hidden = true;
     scene.add(levelGroup);
 
     // Books
@@ -663,6 +730,7 @@
     lurker.visible = true;
     showToast('무언가가… 보고 있지 않을 때만 움직인다', 3400);
     noise(0.8, 0.14, 0, 600);
+    blackout('어딘가에서 전원이 내려갔다');
   }
 
   // =========================================================================
@@ -834,14 +902,49 @@
     interactNearest();
   }
 
+  /* One interact key for everything in reach: the book you are standing at,
+     a light switch, or the map lying on a desk. Nearest wins. */
   function interactNearest() {
-    var best = null, bestD = INTERACT_RADIUS;
+    var best = null, bestD = INTERACT_RADIUS, kind = null;
+
     books.forEach(function (b) {
       if (b.solved) return;
       var d = Math.hypot(player.position.x - b.mesh.position.x, player.position.z - b.mesh.position.z);
-      if (d < bestD) { bestD = d; best = b; }
+      if (d < bestD) { bestD = d; best = b; kind = 'book'; }
     });
-    if (best) tryOpenBook(best);
+
+    (level.switches || []).forEach(function (s, i) {
+      var d = Math.hypot(player.position.x - s.x, player.position.z - s.z);
+      if (d < bestD) { bestD = d; best = { sw: s, idx: i }; kind = 'switch'; }
+    });
+
+    if (level.mapSpot && !mapTaken) {
+      var dm = Math.hypot(player.position.x - level.mapSpot.x, player.position.z - level.mapSpot.z);
+      if (dm < bestD) { bestD = dm; best = level.mapSpot; kind = 'map'; }
+    }
+
+    if (!best) return;
+    if (kind === 'book') { tryOpenBook(best); return; }
+
+    if (kind === 'switch') {
+      var on = !roomLit[best.sw.roomIdx];
+      setRoomLit(best.sw.roomIdx, on);
+      switchesUsed[best.idx] = on;
+      tone(on ? 900 : 420, 0.07, 'square', 0.05);
+      showToast(on ? '불을 켰다' : '불을 껐다', 1200);
+      return;
+    }
+
+    if (kind === 'map') {
+      mapTaken = true;
+      hasMap = true;
+      minimapEl.hidden = false;
+      // the prop is part of the instanced level mesh, so just hide its spot
+      level.mapSpot.taken = true;
+      tone(760, 0.12, 'sine', 0.07);
+      setTimeout(function () { tone(1020, 0.18, 'sine', 0.06); }, 110);
+      showToast('학교 배치도를 찾았다 — 미니맵이 열렸다', 3000);
+    }
   }
 
   var joy = document.getElementById('joystick');
@@ -918,6 +1021,36 @@
   // =========================================================================
   // LIGHTING / ATMOSPHERE
   // =========================================================================
+  // Flip one room's circuit. Panels carry per-instance colour, so this is a
+  // colour write rather than a rebuild.
+  function setRoomLit(idx, on) {
+    if (idx < 0 || idx >= roomLit.length || roomLit[idx] === on) return;
+    roomLit[idx] = on;
+    var col = on ? litColor : darkColor;
+    panelGroups.forEach(function (pg) {
+      var dirty = false;
+      for (var i = 0; i < pg.rooms.length; i++) {
+        if (pg.rooms[i] !== idx) continue;
+        pg.mesh.setColorAt(i, col);
+        dirty = true;
+      }
+      if (dirty && pg.mesh.instanceColor) pg.mesh.instanceColor.needsUpdate = true;
+    });
+  }
+
+  // Something noticed you: every light you switched on dies at once.
+  function blackout(reason) {
+    var anyOn = false;
+    for (var i = 0; i < roomLit.length; i++) if (roomLit[i]) anyOn = true;
+    if (!anyOn) return;
+    for (var j = 0; j < roomLit.length; j++) setRoomLit(j, false);
+    for (var s = 0; s < switchesUsed.length; s++) switchesUsed[s] = false;
+    blackoutFlash = 1;
+    showToast(reason || '불이 전부 꺼졌다', 2400);
+    noise(0.9, 0.22, 0, 500);
+    tone(64, 0.9, 'sawtooth', 0.11);
+  }
+
   var lightRefreshTimer = 0;
   function updateLights(dt) {
     lightRefreshTimer -= dt;
@@ -926,6 +1059,8 @@
       var near = [];
       for (var i = 0; i < level.fixtures.length; i++) {
         var f = level.fixtures[i];
+        // Only rooms whose switch you found are actually powered.
+        if (!roomLit[f.roomIdx]) continue;
         var d2 = (f.x - player.position.x) * (f.x - player.position.x) +
                  (f.z - player.position.z) * (f.z - player.position.z);
         if (d2 < 650) near.push({ f: f, d2: d2 });
@@ -1045,6 +1180,7 @@
           BR.hasLineOfSight(level, teacher.position.x, teacher.position.z, player.position.x, player.position.z)) {
         teacherState = 'chase';
         showToast('숙직이 당신을 발견했다!');
+        blackout('숙직이 두꺼비집을 내렸다');
         tone(240, 0.3, 'square', 0.1, panFor(teacher.position.x, teacher.position.z));
       }
     } else if (distToPlayer > TEACHER_LOSE) {
@@ -1267,11 +1403,11 @@
       startBtn.disabled = false;
       startBtn.textContent = label;
     }
-    BR.loadKit('assets/models/school_kit.glb?v=12', function (ok, info) {
+    BR.loadKit('assets/models/school_kit.glb?v=13', function (ok, info) {
       if (!ok) console.warn('school kit unavailable, using fallback surfaces', info);
       settle();
     });
-    BR.loadChars('assets/models/school_chars.glb?v=12', function (ok, info) {
+    BR.loadChars('assets/models/school_chars.glb?v=13', function (ok, info) {
       if (ok) {
         // Authored at true scale in Blender, unlike the old asset-pack models
         // the ASSET_TUNING numbers were fitted to.
@@ -1402,6 +1538,8 @@
     vignetteEl.classList.toggle('alarm', teacherState === 'chase' || danger > 0.7);
 
     drawStatic(fear / 100);
+    if (hasMap) drawMinimap();
+    if (blackoutFlash > 0) blackoutFlash = Math.max(0, blackoutFlash - dt * 1.5);
     if (whineGain && actx) {
       whineGain.gain.value = (fear / 100) * 0.03;
       whineOsc.frequency.value = 2100 + (fear / 100) * 1500;

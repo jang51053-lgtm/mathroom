@@ -30,6 +30,7 @@ html, body { margin:0; padding:0; background:#070605; height:100%; font-family:'
 
 /* ---- hud ---- */
 #keyHud { position:absolute; top:10px; left:10px; background:rgba(12,9,5,0.65); color:#ffe28a; padding:5px 10px; border-radius:12px; font-size:13px; font-weight:bold; border:1px solid rgba(255,220,140,0.28); }
+#minimap { position:absolute; top:40px; right:12px; width:150px; height:150px; border:1px solid rgba(190,220,205,0.35); border-radius:4px; background:rgba(8,14,12,0.78); }
 #timerHud { position:absolute; top:11px; left:96px; color:#b9ab84; font-size:12px; font-variant-numeric:tabular-nums; letter-spacing:1px; text-shadow:0 0 8px rgba(0,0,0,0.9); }
 #zoneLabel { position:absolute; top:12px; right:14px; color:#cdbd93; font-size:12px; letter-spacing:3px; opacity:0; text-shadow:0 0 8px rgba(0,0,0,0.9); }
 #zoneLabel.show { animation:zoneFade 3.4s ease-out forwards; }

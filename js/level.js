@@ -627,6 +627,66 @@ window.BR = window.BR || {};
       }
     }
 
+    /* Every fixture answers to a room, so a light switch can black out its own
+       area. Corridor fixtures fall through to the nearest room centre rather
+       than forming a separate global circuit. */
+    fixtures.forEach(function (f) {
+      var ftx = Math.floor(f.x / TILE), ftz = Math.floor(f.z / TILE);
+      var owner = -1;
+      for (var r = 0; r < rooms.length && owner < 0; r++) {
+        var rm = rooms[r];
+        if (ftx >= rm.x0 && ftx < rm.x0 + rm.w && ftz >= rm.z0 && ftz < rm.z0 + rm.h) owner = r;
+      }
+      if (owner < 0) {
+        var best = Infinity;
+        for (var r2 = 0; r2 < rooms.length; r2++) {
+          var d = Math.abs(rooms[r2].cx - ftx) + Math.abs(rooms[r2].cz - ftz);
+          if (d < best) { best = d; owner = r2; }
+        }
+      }
+      f.roomIdx = owner;
+    });
+
+    // One switch per room, on a wall the player will walk past.
+    var switches = [];
+    rooms.forEach(function (room, idx) {
+      var best = null;
+      for (var sz = room.z0; sz < room.z0 + room.h; sz++) {
+        for (var sx = room.x0; sx < room.x0 + room.w; sx++) {
+          if (reachField[sz * GW + sx] < 0) continue;
+          if (height[sz * GW + sx] > 0 || stair[sz * GW + sx] >= 0) continue;
+          for (var k = 0; k < 4; k++) {
+            if (!BR.isSolid(level, sx + DX[k], sz + DZ[k])) continue;
+            var edge = Math.min(sx - room.x0, room.x0 + room.w - 1 - sx,
+                                sz - room.z0, room.z0 + room.h - 1 - sz);
+            if (!best || edge < best.edge) {
+              var c2 = BR.tileCenter(sx, sz);
+              best = { x: c2.x, z: c2.z, k: k, roomIdx: idx, edge: edge };
+            }
+            break;
+          }
+        }
+      }
+      if (best) switches.push(best);
+      room.lit = false;
+    });
+
+    // The map: find it and the minimap turns on for the rest of the run.
+    var mapRooms = shuffle(reachableRooms.filter(function (room) {
+      return room !== spawnRoom && room !== exitRoom;
+    }));
+    var mapSpot = null;
+    for (var mr = 0; mr < mapRooms.length && !mapSpot; mr++) {
+      var mTiles = roomReachableTiles(mapRooms[mr]).filter(function (t) {
+        return !BR.isWaterTile(level, t.tx, t.tz) && height[t.tz * GW + t.tx] === 0;
+      });
+      if (mTiles.length) {
+        var mt = mTiles[Math.floor(Math.random() * mTiles.length)];
+        var mc = BR.tileCenter(mt.tx, mt.tz);
+        mapSpot = { x: mc.x, z: mc.z, tx: mt.tx, tz: mt.tz };
+      }
+    }
+
     // Floor arrows pointing along the route to the exit - the only navigation
     // aid left now that the minimap is gone.
     var exitField = BR.flowField(level, exitTile.tx, exitTile.tz);
@@ -657,6 +717,8 @@ window.BR = window.BR || {};
     level.bookTiles = bookTiles;
     level.hunterSpawns = hunterSpawns;
     level.fixtures = fixtures;
+    level.switches = switches;
+    level.mapSpot = mapSpot;
     level.arrows = arrows;
     level.reachField = reachField;
     level.reachable = reachable;
@@ -785,6 +847,7 @@ window.BR = window.BR || {};
     }
 
     var dummy = new THREE.Object3D();
+    var DARK_PANEL = new THREE.Color(0x14181a);   // unlit ceiling fixture
     var unitBox = new THREE.BoxGeometry(1, 1, 1);
     var floorGeo = new THREE.PlaneGeometry(TILE, TILE);
     floorGeo.rotateX(-Math.PI / 2);
@@ -893,23 +956,68 @@ window.BR = window.BR || {};
         return -1;
       }
 
+      var chairs = [], benches = [], tanks = [], notices = [], podiums = [];
+
+      function freeTile(tx, tz) {
+        var ti = tz * GW + tx;
+        return level.floor[ti] && !level.crate[ti] &&
+               level.stair[ti] < 0 && level.height[ti] === 0;
+      }
+
+      // Classrooms get a real layout: board and lectern at the front wall,
+      // then desks in rows with their chairs on the far side from the board.
+      level.rooms.forEach(function (room) {
+        if (room.zoneIdx !== MAZE) return;
+        var frontZ = room.z0;                   // board goes on the -z wall
+        var midX = room.x0 + (room.w >> 1);
+        if (freeTile(midX, frontZ) && BR.isSolid(level, midX, frontZ - 1)) {
+          var bc = BR.tileCenter(midX, frontZ);
+          boards.push({ x: bc.x, z: bc.z, k: 3 });
+          if (freeTile(midX, frontZ + 1)) {
+            var pc = BR.tileCenter(midX, frontZ + 1);
+            podiums.push({ x: pc.x, z: pc.z, r: Math.PI });
+          }
+        }
+        for (var dz = room.z0 + 2; dz < room.z0 + room.h - 1; dz += 2) {
+          for (var dx = room.x0 + 1; dx < room.x0 + room.w - 1; dx += 2) {
+            if (!freeTile(dx, dz)) continue;
+            var dc = BR.tileCenter(dx, dz);
+            desks.push({ x: dc.x, z: dc.z, r: Math.PI });   // chair ends up behind
+          }
+        }
+      });
+
+      // Benches line the gym and poolside; the boiler room gets tanks.
+      level.rooms.forEach(function (room) {
+        var isBench = room.zoneIdx === PILLAR || room.zoneIdx === POOL;
+        if (!isBench && room.zoneIdx !== RED) return;
+        for (var bz = room.z0 + 1; bz < room.z0 + room.h - 1; bz++) {
+          for (var bx = room.x0 + 1; bx < room.x0 + room.w - 1; bx++) {
+            if (!freeTile(bx, bz)) continue;
+            var k = wallDir(bx, bz);
+            if (k < 0) continue;
+            var c3 = BR.tileCenter(bx, bz);
+            if (isBench && (bx * 3 + bz) % 3 === 0) {
+              benches.push({ x: c3.x, z: c3.z, k: k });
+            } else if (room.zoneIdx === RED && (bx * 5 + bz * 3) % 7 === 0) {
+              tanks.push({ x: c3.x, z: c3.z, r: ((bx + bz) % 4) * Math.PI / 2 });
+            }
+          }
+        }
+      });
+
       for (var tz = 0; tz < GH; tz++) {
         for (var tx = 0; tx < GW; tx++) {
-          var ti = tz * GW + tx;
-          if (!level.floor[ti] || level.crate[ti]) continue;
-          if (level.stair[ti] >= 0 || level.height[ti] > 0) continue;
-          var zone = level.zone[ti];
-          var k = wallDir(tx, tz);
+          if (!freeTile(tx, tz)) continue;
+          var zone = level.zone[tz * GW + tx];
+          var k2 = wallDir(tx, tz);
+          if (k2 < 0) continue;
           var c = BR.tileCenter(tx, tz);
-
-          if (zone === HALL && k >= 0 && (tx * 7 + tz * 3) % 4 === 0) {
-            lockers.push({ x: c.x, z: c.z, k: k });
-          } else if (zone === MAZE) {
-            // classrooms: a board on the wall, desks loose in the middle
-            if (k >= 0 && (tx * 5 + tz * 11) % 9 === 0) boards.push({ x: c.x, z: c.z, k: k });
-            else if (k < 0 && (tx + tz) % 2 === 0) desks.push({ x: c.x, z: c.z, r: ((tx * 3 + tz) % 4) * Math.PI / 2 });
-          } else if (zone === RED && k >= 0 && (tx * 3 + tz * 7) % 5 === 0) {
-            pipes.push({ x: c.x, z: c.z, k: k });
+          if (zone === HALL) {
+            if ((tx * 7 + tz * 3) % 4 === 0) lockers.push({ x: c.x, z: c.z, k: k2 });
+            else if ((tx * 11 + tz * 5) % 13 === 0) notices.push({ x: c.x, z: c.z, k: k2 });
+          } else if (zone === RED && (tx * 3 + tz * 7) % 5 === 0) {
+            pipes.push({ x: c.x, z: c.z, k: k2 });
           }
         }
       }
@@ -953,8 +1061,20 @@ window.BR = window.BR || {};
 
       placeAgainstWall('kit_locker', lockers, TILE / 2 - 0.05, 0);
       placeAgainstWall('kit_board', boards, TILE / 2 - 0.06, 0.95);
+      placeAgainstWall('kit_notice', notices, TILE / 2 - 0.05, 1.0);
       placeAgainstWall('kit_pipe', pipes, TILE / 2 - 0.05, 0);
+      placeAgainstWall('kit_bench', benches, TILE / 2 - 0.3, 0);
       placeLoose('kit_desk', desks);
+      placeLoose('kit_podium', podiums);
+      placeLoose('kit_tank', tanks);
+
+      // Light switches sit at hand height beside the door of each room.
+      placeAgainstWall('kit_switch', level.switches.map(function (s) {
+        return { x: s.x, z: s.z, k: s.k };
+      }), TILE / 2 - 0.04, 1.18);
+
+      // The map pickup, left on a desk somewhere in the building.
+      if (level.mapSpot) placeLoose('kit_map', [{ x: level.mapSpot.x, z: level.mapSpot.z, r: 0.6 }]);
     })();
 
     // Stairs: six real steps with bright nosings so they read from afar.
@@ -1059,6 +1179,10 @@ window.BR = window.BR || {};
     level.fixtures.forEach(function (f) {
       (panelsByZone[f.zoneIdx] = panelsByZone[f.zoneIdx] || []).push(f);
     });
+    /* Panels carry a per-instance colour so a room's lights can be switched
+       on or blacked out without rebuilding geometry; the room each instance
+       belongs to is handed back for main.js to drive. */
+    var panelGroups = [];
     Object.keys(panelsByZone).forEach(function (key) {
       var list = panelsByZone[key];
       var spec2 = ZONES[key];
@@ -1066,16 +1190,21 @@ window.BR = window.BR || {};
         color: 0xffffff, emissive: spec2.lightColor, emissiveIntensity: 1.1, roughness: 0.4
       });
       var mesh = new THREE.InstancedMesh(panelGeo, mat, list.length);
+      var ownerRooms = new Int32Array(list.length);
       for (var n = 0; n < list.length; n++) {
         dummy.position.set(list[n].x, spec2.height - 0.06, list[n].z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         mesh.setMatrixAt(n, dummy.matrix);
+        ownerRooms[n] = list[n].roomIdx === undefined ? -1 : list[n].roomIdx;
+        mesh.setColorAt(n, DARK_PANEL);           // school starts unlit
       }
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.frustumCulled = false;
       group.add(mesh);
+      panelGroups.push({ mesh: mesh, rooms: ownerRooms });
     });
 
     // Pool water: a translucent sheet just above the tiles, scrolled slowly.
@@ -1121,9 +1250,9 @@ window.BR = window.BR || {};
     archGlowShape.lineTo(0.78, 0);
     archGlowShape.lineTo(-0.78, 0);
     var archGlowGeo = new THREE.ShapeGeometry(archGlowShape);
-    // fog:false keeps these readable from across the room - they double as
-    // landmarks now that there is no map.
-    var archGlowMat = new THREE.MeshBasicMaterial({ color: 0xdff6ef, fog: false });
+    // Fogged like everything else: with the school unlit, an unfogged glow
+    // read as bright shapes hanging in the dark from across the building.
+    var archGlowMat = new THREE.MeshBasicMaterial({ color: 0x9fc4bb });
 
     level.rooms.forEach(function (room) {
       if (room.zoneIdx !== POOL) return;
@@ -1173,7 +1302,8 @@ window.BR = window.BR || {};
       group.add(mesh);
     });
 
-    return { group: group, waterMeshes: waterMeshes };
+    return { group: group, waterMeshes: waterMeshes, panelGroups: panelGroups,
+             litColor: new THREE.Color(0xffffff), darkColor: DARK_PANEL };
   };
 
 })(window.BR);

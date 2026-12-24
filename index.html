@@ -4,17 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>야간자율학습</title>
-<link rel="stylesheet" href="css/style.css?v=12" />
+<link rel="stylesheet" href="css/style.css?v=13" />
 </head>
 <body>
 <div id="container">
-  <div id="hint">왼쪽 조이스틱 이동 · 화면 드래그 시점 · 달리기(Shift) · 숨기(Q/스페이스) · 손전등(F) · 책을 탭해 문제풀이(E)</div>
+  <div id="hint">왼쪽 조이스틱 이동 · 화면 드래그 시점 · 달리기(Shift) · 숨기(Q/스페이스) · 손전등(F) · 스위치·지도·책 상호작용(E)</div>
   <div id="sceneWrap">
     <div id="threeContainer"></div>
 
     <canvas id="staticCanvas"></canvas>
     <div id="vignette"></div>
 
+    <canvas id="minimap" width="150" height="150" hidden></canvas>
     <div id="keyHud">🔑 <span id="keyCount">0</span>/<span id="keyNeed">3</span></div>
     <div id="timerHud">0:00</div>
     <div id="zoneLabel"></div>
@@ -51,8 +52,10 @@
         <span><b>나무 상자</b> — 가까이 가면 <b>숨기</b> 버튼이 켜집니다. 8초까지 숨을 수 있지만, 쫓기다 코앞에서 숨으면 들킵니다.</span>
         <span><b>탈출문</b> — 매번 다른 곳에 생깁니다.</span>
         <span><b>손전등</b> — 1인칭 시점입니다. 어두운 곳은 손전등으로 비추세요. 무언가가 가까우면 깜빡입니다.</span>
+        <span><b>전등 스위치</b> — 학교는 불이 꺼진 채 시작합니다. 벽의 작은 불빛을 찾아 <b>E</b>로 그 구역 불을 켜세요. 다만 무언가에게 들키면 켜둔 불이 전부 나갑니다.</span>
+        <span><b>배치도</b> — 어느 교실엔가 놓여 있습니다. 주우면 <b>미니맵</b>이 열립니다.</span>
       </p>
-      <p class="warn">지도는 없습니다. 바닥의 화살표와 소리에 의지하세요.</p>
+      <p class="warn">배치도를 찾기 전까지 지도는 없습니다. 바닥의 화살표와 소리에 의지하세요.</p>
       <button class="btn" id="startBtn">들어가기</button>
     </div>
 
@@ -91,9 +94,9 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="js/questions.js?v=12"></script>
-<script src="js/level.js?v=12"></script>
-<script src="js/entities.js?v=12"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/questions.js?v=13"></script>
+<script src="js/level.js?v=13"></script>
+<script src="js/entities.js?v=13"></script>
+<script src="js/main.js?v=13"></script>
 </body>
 </html>
